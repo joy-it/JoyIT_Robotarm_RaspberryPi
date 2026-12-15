@@ -28,7 +28,10 @@ The library depends on the following Python packages, which are installed automa
 | `smbus2` | I2C communication, used by `JoyIT_MotoPi` |
 | `gpiozero`, `lgpio` | GPIO access, used for the enable pin of the RB-Moto3 |
 
-`JoyIT_WLGamepad` uses the `RPi.GPIO` module. On Raspberry Pi OS it is available system-wide; create virtual environments with `--system-site-packages` so it can be found. If it is missing (for example in a virtual environment without system packages), install the compatible replacement with `pip install rpi-lgpio`. The original `RPi.GPIO` package does not work on the Raspberry Pi 5.
+`JoyIT_WLGamepad` uses the `RPi.GPIO` module. On Raspberry Pi OS it is available system-wide; create virtual environments with `--system-site-packages` so it can be found. If it is missing (for example in a virtual environment without system packages), install it with `pip install RPi.GPIO` on a Raspberry Pi 1-4. On the Raspberry Pi 5 the original `RPi.GPIO` package does not work; install the compatible replacement with `pip install rpi-lgpio` there.
+
+> [!NOTE]
+> The gamepad protocol is bit-banged in Python, so the speed of the GPIO module determines how fast the gamepad can be read. On a Raspberry Pi 3 one reading takes about 1-2 ms with the original `RPi.GPIO`, but about 8 ms with `rpi-lgpio`. Use `rpi-lgpio` only where `RPi.GPIO` does not work.
 
 ## Installation
 
@@ -192,9 +195,15 @@ while True:
 | L1 / R1 | 4 | L1 increases; R1 decreases |
 | L2 / R2 | 5 | L2 increases; R2 decreases |
 
-The receiver is polled at intervals of at least 20 ms. Stick inputs use a dead zone around their center position. The sticks move the servos with up to 45°/s, the shoulder buttons with 60°/s. Controller commands change the stored angle incrementally; servos without a known position ignore controller input, so command the home positions first. A controller command overrides a timed movement on the affected servo.
+The receiver is polled at intervals of at least 10 ms. Stick inputs use a dead zone around their center position; outside it the speed rises smoothly from zero. By default the sticks move the servos with up to 120°/s and the shoulder buttons with 90°/s. Speeds, dead zone and an optional expo curve are set in the constructor:
 
-The sticks only work in analog mode (controller IDs `0x73` and `0x79`). In digital mode (`0x41`) only the shoulder buttons are evaluated. If the controller is not recognized, consult the receiver manual's Mode-button instructions.
+```python
+robotarm = Robotarm(motopi, servo_channels, stick_speed=120, button_speed=90, deadzone=16, expo=0.3)
+```
+
+All servo values of one `update()` call are written to the MotoPi in a single I2C block transfer. Controller commands change the stored angle incrementally; servos without a known position ignore controller input, so command the home positions first. A controller command overrides a timed movement on the affected servo.
+ 
+The sticks only work in analog mode (controller IDs `0x73` and `0x79`). In digital mode (`0x41`) only the shoulder buttons are evaluated. Wireless gamepads may fall back to digital mode after a reconnection; the library then re-enables analog mode automatically (disable with `auto_analog=False`). `controller_mode` returns `'analog'`, `'digital'` or `'-'`, `mode_changes` counts the mode changes. If the controller is not recognized, consult the receiver manual's Mode-button instructions.
 
 Disable controller input with:
 
@@ -202,7 +211,7 @@ Disable controller input with:
 robotarm.use_external_controller(False)
 ```
 
-If a controller read fails, `controller_ready` becomes `False`. The library keeps polling, and control resumes automatically as soon as the controller answers again.
+Single disturbed readings are skipped. Only after several invalid readings in a row `controller_ready` becomes `False`. The library keeps polling, and control resumes automatically as soon as the controller answers again.
 
 `use_external_controller(True)` may also be called before `begin()`. The controller is then set up during `begin()`.
 
@@ -235,10 +244,11 @@ Servo arguments are logical indices **0–5**, independent of the MotoPi channel
 
 | Method | Return | Description |
 | --- | --- | --- |
-| `Robotarm(motopi, servo=range(6))` | — | Construct an arm using an open `MotoPi` object and six distinct channel numbers (0–15). Does not access the hardware. |
+| `Robotarm(motopi, servo=range(6), *, stick_speed=120.0, button_speed=90.0, deadzone=16, expo=0.0, auto_analog=True)` | — | Construct an arm using an open `MotoPi` object and six distinct channel numbers (0–15). The keyword arguments configure the gamepad control. Does not access the hardware. |
 | `begin()` | `bool` | Set the PWM frequency to 50 Hz and set up a previously enabled controller. Does not command home positions. |
 | `use_external_controller(external=True, controller=None)` | `bool` | Enable or disable gamepad input. After `begin()`, enabling returns whether the controller answered. Without `controller`, a `WLGamepad` with default pins is created. |
-| `controller_ready` | `bool` | Property: `True` if the controller delivered a valid reading at the last poll. |
+| `controller_ready` | `bool` | Property: `True` while the controller answers. Single disturbed readings do not reset it. |
+| `controller_mode` | `str` | Property: `'analog'`, `'digital'` or `'-'` (not ready). |
 | `set_servo_calibration(servo_index, min_pulse_us, max_pulse_us)` | `None` | Set pulse widths for 0° and 180°. Requires `0 < min < max < 20000`. |
 | `set_pulse_width_of_all_servos(min_pulse_us, max_pulse_us)` | `None` | Apply the same calibration to all six servos. |
 | `set_angle_of_servo(servo_index, angle)` | `None` | Command one angle immediately. |
@@ -253,7 +263,7 @@ Servo arguments are logical indices **0–5**, independent of the MotoPi channel
 | `update()` | `None` | Advance timed movements and poll the enabled controller. |
 | `is_moving()` | `bool` | Report whether any timed movement is active. Does not report physical motion or gamepad activity. |
 | `stop()` | `None` | Stop all timed movements; the servos keep their current angles. |
-| `release()` | `None` | Disable the controller, stop all movements and command the home positions. |
+| `release()` | `None` | Disable the controller, stop all movements, command the home positions and release the gamepad pins. |
 
 `Robotarm.SERVO_COUNT` is `6`. Angles are given in degrees as `int` or `float` and are clamped to 0–180°. Durations are given in milliseconds.
 

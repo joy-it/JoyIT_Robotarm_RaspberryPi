@@ -7,7 +7,7 @@ packages = ["Robotarm"]
 
 [project]
 name = "JoyIT_Robotarm_RaspberryPi"
-version = "1.0.0"
+version = "1.1.0"
 authors = [
   { name="Joy-IT", email="service@joy-it.net" },
 ]
@@ -19,7 +19,7 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 license-files = ["LICENSE"]
-dependencies = ["smbus2", "gpiozero", "JoyIT_MotoPi", "JoyIT_WLGamepad", "lgpio"]
+dependencies = ["smbus2", "gpiozero", "JoyIT_MotoPi", "JoyIT_WLGamepad>=1.1.0", "lgpio"]
 
 [project.urls]
 Homepage = "https://github.com/joy-it/JoyIT_Robotarm_RaspberryPi"
