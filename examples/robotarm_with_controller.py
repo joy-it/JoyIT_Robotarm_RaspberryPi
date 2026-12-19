@@ -49,7 +49,7 @@ with MotoPi(address=0x41, enable_pin=7) as motopi:
                 print(f"[{robotarm.controller_mode}, mode changes: {robotarm.mode_changes}] " + " | ".join(positions))
 
             # short break to limit CPU load, the controller is polled every 10 ms
-            time.sleep(0.000)
+            time.sleep(0.001)
     except KeyboardInterrupt:
         # disable controller and move all motors back to home position before exiting
         robotarm.release()
