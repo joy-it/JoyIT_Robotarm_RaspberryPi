@@ -197,7 +197,7 @@ class Robotarm():
         self._last_poll = now
         state = self._controller.read_controller()
         if not self._check_controller_reading(state):
-            self.bad_readings += 1
+            self._bad_readings += 1
             if self._bad_readings >= self.MAX_BAD_READINGS:
                 self._controller_ready = False
                 self._last_applied = None
@@ -543,6 +543,11 @@ class Robotarm():
         if not self._initialized:
             return
         now = time.monotonic()
+        self._batch = True
+        try:
+            self._advance(now)
+        finally:
+            self._batch = False
         try:
             self._flush()
         except Exception:
